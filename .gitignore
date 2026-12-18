@@ -1,0 +1,8 @@
+# 本地测试残留
+_srv.log
+_srv.err
+*.log
+
+# 系统杂项
+.DS_Store
+Thumbs.db
