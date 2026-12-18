@@ -101,6 +101,7 @@ function bindEvents() {
   $("btnSplit").addEventListener("click", toggleSplit);
   $("btnDoPrint").addEventListener("click", () => window.print());
   $("btnExitPrint").addEventListener("click", exitPrint);
+  $("btnDensity").addEventListener("click", togglePrintDensity);
   $("btnClear").addEventListener("click", () => {
     if (!state.seq.items.length) return;
     if (!confirm("清空当前编排？")) return;
@@ -113,6 +114,7 @@ function bindEvents() {
     $(id).addEventListener("input", syncHead);
   });
   window.addEventListener("beforeunload", () => saveDraft());
+  applyPrintDensity();
 }
 
 function syncHead() {
@@ -611,6 +613,19 @@ function doPrint() {
   syncHead();
   if (!state.seq.items.length) return toast("先编排几个体式再打印");
   enterPrint(state.seq);
+}
+
+/* ---------------- 打印预览密度（手机默认紧凑，可切详细） ---------------- */
+function applyPrintDensity() {
+  const detailed = localStorage.getItem("yoga.static.printDetail") === "1";
+  document.body.classList.toggle("print-detail", detailed);
+  $("btnDensity").textContent = detailed ? "紧凑视图" : "详细视图";
+}
+
+function togglePrintDensity() {
+  const next = document.body.classList.contains("print-detail") ? "0" : "1";
+  localStorage.setItem("yoga.static.printDetail", next);
+  applyPrintDensity();
 }
 
 /* ---------------- 自动暂存（localStorage） ---------------- */
