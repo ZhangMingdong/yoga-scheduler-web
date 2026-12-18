@@ -16,6 +16,11 @@ const state = {
 const $ = (id) => document.getElementById(id);
 const imgUrl = (p) => `data/${p}`;
 
+/* 微信内置浏览器（X5 / WKWebView）不支持 a[download] 存文件：命中时改成「复制全文 + 粘贴导入」。
+   调试用：地址后加 ?noDownload 可强制进入这种模式。 */
+const WECHAT = /MicroMessenger/i.test(navigator.userAgent);
+const NO_DOWNLOAD = WECHAT || new URLSearchParams(location.search).has("noDownload");
+
 function toast(msg, ms = 1900) {
   const t = $("toast");
   t.textContent = msg;
@@ -55,10 +60,12 @@ function init() {
     + levels.map((l) => `<button class="chip" data-lv="${l.level}">${l.name}${l.count}</button>`).join("");
 
   bindEvents();
+  if (WECHAT) $("wxBar").classList.remove("hidden");
   syncSplitBtn();
   renderLibrary();
   restoreDraft();
   renderSeq();
+  tryLoadShareLink();
 }
 
 function bindEvents() {
@@ -80,6 +87,15 @@ function bindEvents() {
   $("btnDownload").addEventListener("click", downloadCourse);
   $("btnOpen").addEventListener("click", () => $("fileInput").click());
   $("fileInput").addEventListener("change", openCourseFile);
+  $("btnPaste").addEventListener("click", openPasteModal);
+  $("btnDoPaste").addEventListener("click", doPasteImport);
+  $("btnClosePaste").addEventListener("click", closePasteModal);
+  $("btnCopyText").addEventListener("click", copyModalText);
+  $("btnCopyLink").addEventListener("click", copyShareLink);
+  $("btnCloseText").addEventListener("click", closeTextModal);
+  $("btnWxClose").addEventListener("click", () => $("wxBar").classList.add("hidden"));
+  $("textModal").addEventListener("click", (e) => { if (e.target.id === "textModal") closeTextModal(); });
+  $("pasteModal").addEventListener("click", (e) => { if (e.target.id === "pasteModal") closePasteModal(); });
   $("btnPrint").addEventListener("click", doPrint);
   $("btnCsv").addEventListener("click", exportCsv);
   $("btnSplit").addEventListener("click", toggleSplit);
@@ -382,59 +398,190 @@ function safeFileName(name) {
   return (name || "课表").replace(/[\\/:*?"<>|]/g, "_").slice(0, 60);
 }
 
+/* 存文件；没有下载能力的环境（微信）改为弹窗展示全文 + 一键复制 */
+function saveFile(filename, text, mime, title, hint, shareable) {
+  if (!NO_DOWNLOAD) {
+    const blob = new Blob([text], { type: mime });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    return;
+  }
+  showTextModal(title, hint, text, shareable);
+}
+
+function showTextModal(title, hint, text, shareable) {
+  $("textModalTitle").textContent = title;
+  $("textModalHint").textContent = hint || "";
+  $("textModalArea").value = text;
+  $("btnCopyLink").classList.toggle("hidden", !shareable);
+  $("textModal").classList.remove("hidden");
+}
+
+/* 分享链接：把课程压进地址的 #c= 里，微信里收藏/转发这个链接，点开就能看到课表（不需要文件） */
+function b64urlEncode(bytes) {
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function b64urlDecode(str) {
+  const s = str.replace(/-/g, "+").replace(/_/g, "/");
+  const pad = s.length % 4 ? "=".repeat(4 - (s.length % 4)) : "";
+  const bin = atob(s + pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function buildShareLink() {
+  const json = JSON.stringify(coursePayload());
+  const bytes = new TextEncoder().encode(json);
+  let payload;
+  if (typeof CompressionStream !== "undefined") {
+    try {
+      const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+      payload = "z" + b64urlEncode(new Uint8Array(await new Response(stream).arrayBuffer()));
+    } catch (e) {
+      payload = "j" + b64urlEncode(bytes);
+    }
+  } else {
+    payload = "j" + b64urlEncode(bytes);
+  }
+  return `${location.origin}${location.pathname}#c=${payload}`;
+}
+
+async function copyShareLink() {
+  try {
+    const link = await buildShareLink();
+    await navigator.clipboard.writeText(link);
+    toast(`分享链接已复制（${link.length} 字符）：粘到聊天里发出去，或存到微信收藏，点开就是这节课程`);
+  } catch (e) {
+    toast("这个环境不让写剪贴板，请点「复制全部」改用粘贴导入", 3200);
+  }
+}
+
+async function tryLoadShareLink() {
+  const m = (location.hash || "").match(/^#c=([zj])([A-Za-z0-9_-]+)$/);
+  if (!m) return;
+  try {
+    const bytes = b64urlDecode(m[2]);
+    let json;
+    if (m[1] === "z") {
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      json = await new Response(stream).text();
+    } else {
+      json = new TextDecoder().decode(bytes);
+    }
+    loadCourseText(json);
+    toast("已打开分享链接里的课程");
+  } catch (e) {
+    toast("这个分享链接打不开：" + e.message, 3200);
+  }
+}
+
+function closeTextModal() {
+  $("textModal").classList.add("hidden");
+}
+
+async function copyModalText() {
+  const area = $("textModalArea");
+  area.focus();
+  area.select();
+  area.setSelectionRange(0, area.value.length);
+  let ok = false;
+  try {
+    await navigator.clipboard.writeText(area.value);
+    ok = true;
+  } catch (e) {
+    try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
+  }
+  toast(ok ? "已复制，粘到备忘录或发给自己就行" : "复制被拦住了，请长按文本框全选后手动复制", ok ? 1900 : 3200);
+}
+
+function openPasteModal() {
+  $("pasteArea").value = "";
+  $("pasteModal").classList.remove("hidden");
+  $("pasteArea").focus();
+}
+
+function closePasteModal() {
+  $("pasteModal").classList.add("hidden");
+}
+
+function doPasteImport() {
+  const text = $("pasteArea").value.trim();
+  if (!text) return toast("先粘贴课程内容");
+  try {
+    loadCourseText(text);
+    closePasteModal();
+  } catch (err) {
+    toast("导入失败：" + err.message, 3200);
+  }
+}
+
 function downloadCourse() {
   syncHead();
   if (!state.seq.items.length) return toast("先编排几个体式再下载");
-  const data = coursePayload();
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `${safeFileName(state.seq.name)}.yoga.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  toast("课程已下载，下次点「打开课程」选这个文件即可继续");
+  const text = JSON.stringify(coursePayload(), null, 2);
+  saveFile(`${safeFileName(state.seq.name)}.yoga.json`, text, "application/json;charset=utf-8",
+    `课程内容：${state.seq.name}`,
+    "这个环境不能直接存文件（微信内置浏览器就是这样）。点「复制全部」，把文字存到备忘录或发给自己，下次用「粘贴导入」恢复；也可以点「复制分享链接」，把链接存进微信收藏，点开就是这节课程。",
+    true);
+  if (!NO_DOWNLOAD) toast("课程已下载，下次点「打开课程」选这个文件即可继续");
+}
+
+function applyCourse(c) {
+  const items = [];
+  let skipped = 0;
+  for (const it of c.items) {
+    if (!it || !state.poseMap.has(it.pose_id)) { skipped++; continue; }
+    items.push({
+      pose_id: it.pose_id,
+      seconds: Math.max(10, Math.min(600, Number(it.seconds) || 60)),
+      side: ["none", "both", "left", "right"].includes(it.side) ? it.side : "none",
+      phase: it.phase || phaseOf(it.pose_id),
+      note: it.note || "",
+    });
+  }
+  if (!items.length) throw new Error("体式都对不上，可能不是本系统导出的内容");
+
+  state.seq = {
+    name: c.name || "未命名课程",
+    level: Number(c.level) || 3,
+    minutes: Number(c.minutes) || 60,
+    focus: c.focus || "综合",
+    note: c.note || "",
+    items: state.splitSides ? expandAll(items) : mergeAll(items),
+  };
+  $("seqName").value = state.seq.name;
+  $("levelSel").value = String(state.seq.level);
+  $("minSel").value = String(state.seq.minutes);
+  $("focusSel").value = state.seq.focus;
+  $("seqNote").value = state.seq.note;
+  $("warnBar").classList.add("hidden");
+  renderSeq();
+  touch();
+  return skipped;
+}
+
+function loadCourseText(text) {
+  const data = JSON.parse(text);
+  const c = data.course || data;          // 兼容扁平结构
+  if (!c || !Array.isArray(c.items)) throw new Error("内容里没有 items 列表");
+  const skipped = applyCourse(c);
+  toast(skipped ? `已载入课程（${skipped} 个体式不在库中，已跳过）` : `已载入：${state.seq.name}`);
 }
 
 async function openCourseFile(e) {
   const file = e.target.files && e.target.files[0];
   if (!file) return;
   try {
-    const text = await file.text();
-    const data = JSON.parse(text);
-    const c = data.course || data;          // 兼容扁平结构
-    if (!c || !Array.isArray(c.items)) throw new Error("文件里没有 items 列表");
-
-    const items = [];
-    let skipped = 0;
-    for (const it of c.items) {
-      if (!it || !state.poseMap.has(it.pose_id)) { skipped++; continue; }
-      items.push({
-        pose_id: it.pose_id,
-        seconds: Math.max(10, Math.min(600, Number(it.seconds) || 60)),
-        side: ["none", "both", "left", "right"].includes(it.side) ? it.side : "none",
-        phase: it.phase || phaseOf(it.pose_id),
-        note: it.note || "",
-      });
-    }
-    if (!items.length) throw new Error("体式都对不上，可能不是本系统导出的文件");
-
-    state.seq = {
-      name: c.name || "未命名课程",
-      level: Number(c.level) || 3,
-      minutes: Number(c.minutes) || 60,
-      focus: c.focus || "综合",
-      note: c.note || "",
-      items: state.splitSides ? expandAll(items) : mergeAll(items),
-    };
-    $("seqName").value = state.seq.name;
-    $("levelSel").value = String(state.seq.level);
-    $("minSel").value = String(state.seq.minutes);
-    $("focusSel").value = state.seq.focus;
-    $("seqNote").value = state.seq.note;
-    $("warnBar").classList.add("hidden");
-    renderSeq();
-    touch();
-    toast(skipped ? `已打开课程（${skipped} 个体式不在库中，已跳过）` : `已打开：${state.seq.name}`);
+    loadCourseText(await file.text());
   } catch (err) {
     toast("打开失败：" + err.message, 3200);
   } finally {
@@ -453,13 +600,11 @@ function exportCsv() {
       p.category || "", p.stance || "", it.seconds, side, (it.note || "").replace(/"/g, '""')]
       .map((v) => (String(v).includes(",") ? `"${v}"` : v)).join(","));
   });
-  const blob = new Blob(["\ufeff" + rows.join("\r\n")], { type: "text/csv;charset=utf-8" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `${safeFileName(state.seq.name)}.csv`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  toast("CSV 已下载（可直接用 Excel 打开）");
+  const csv = rows.join("\r\n");
+  saveFile(`${safeFileName(state.seq.name)}.csv`, "\ufeff" + csv, "text/csv;charset=utf-8",
+    `课表 CSV：${state.seq.name}`,
+    "这里不能直接存文件。点「复制全部」，粘到微信文件传输助手或备忘录，另存为 .csv 就能用 Excel 打开。");
+  if (!NO_DOWNLOAD) toast("CSV 已下载（可直接用 Excel 打开）");
 }
 
 function doPrint() {

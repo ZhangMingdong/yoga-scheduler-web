@@ -35,11 +35,17 @@
     <button id="btnGen" class="btn primary">智能生成</button>
     <button id="btnDownload" class="btn">下载课程</button>
     <button id="btnOpen" class="btn">打开课程</button>
+    <button id="btnPaste" class="btn">粘贴导入</button>
     <button id="btnPrint" class="btn">打印课表</button>
     <button id="btnCsv" class="btn ghost">导出 CSV</button>
   </div>
   <input id="fileInput" type="file" accept=".json,application/json" hidden />
 </header>
+
+<div id="wxBar" class="wx-bar hidden">
+  <span>微信内置浏览器不能直接保存文件：点右上角「…」→「在浏览器打开」就能正常下载，也可以点「下载课程」后复制内容，下次用「粘贴导入」恢复。</span>
+  <button id="btnWxClose" class="btn ghost small">知道了</button>
+</div>
 
 <main class="layout">
   <section class="panel library">
@@ -94,6 +100,31 @@
 <div id="printSheet" class="print-sheet"></div>
 
 <div id="toast" class="toast hidden"></div>
+
+<div id="textModal" class="modal hidden">
+  <div class="modal-box">
+    <h3 id="textModalTitle">课程内容</h3>
+    <p id="textModalHint" class="modal-hint"></p>
+    <textarea id="textModalArea" readonly spellcheck="false"></textarea>
+    <div class="modal-foot">
+      <button id="btnCopyText" class="btn primary">复制全部</button>
+      <button id="btnCopyLink" class="btn hidden">复制分享链接</button>
+      <button id="btnCloseText" class="btn ghost">关闭</button>
+    </div>
+  </div>
+</div>
+
+<div id="pasteModal" class="modal hidden">
+  <div class="modal-box">
+    <h3>粘贴导入</h3>
+    <p class="modal-hint">把「下载课程」得到的 .json 内容，或上面「复制全部」拿到的文字，整段粘进来。</p>
+    <textarea id="pasteArea" spellcheck="false" placeholder='{"format":"yoga-scheduler","version":1,"course":{"name":"…","items":[{"pose_id":"0-01","seconds":60,"side":"none"}]}}'></textarea>
+    <div class="modal-foot">
+      <button id="btnDoPaste" class="btn primary">导入</button>
+      <button id="btnClosePaste" class="btn ghost">关闭</button>
+    </div>
+  </div>
+</div>
 
 <script src="data/poses.js"></script>
 <script src="engine.js"></script>
