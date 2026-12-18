@@ -275,41 +275,77 @@ body.printing .print-sheet {
   font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
-.print-sheet .head { border-bottom: 2pt solid #c8754f; padding-bottom: 4mm; margin-bottom: 5mm; }
-.print-sheet .head h1 { margin: 0 0 2mm; font-size: 17pt; letter-spacing: .5pt; }
-.print-sheet .head .meta { font-size: 9pt; color: #6b6055; }
-.print-sheet .head .meta span { margin-right: 8mm; }
+.print-sheet .head { border-bottom: 2pt solid #c8754f; padding-bottom: 3mm; margin-bottom: 3.5mm; }
+.print-sheet .head h1 { margin: 0 0 1.2mm; font-size: 16pt; letter-spacing: .5pt; }
+.print-sheet .head .meta { font-size: 8.5pt; color: #6b6055; }
+.print-sheet .head .meta span { margin-right: 6mm; }
 .print-sheet .head .total { color: #a75c39; font-weight: 700; }
 .print-sheet .phase {
-  font-size: 10pt; font-weight: 700; color: #a75c39;
+  font-size: 9.5pt; font-weight: 700; color: #a75c39;
   border-left: 3pt solid #c8754f; padding-left: 2.5mm;
-  margin: 4.5mm 0 2.5mm; break-after: avoid;
+  margin: 3mm 0 1.8mm; break-after: avoid;
 }
-.print-sheet .list { display: flex; flex-wrap: wrap; gap: 3mm; }
+.print-sheet .list { display: flex; flex-wrap: wrap; gap: 2.2mm; }
 .print-sheet .card {
-  width: calc(50% - 1.5mm); display: flex; align-items: center; gap: 2.5mm;
-  border: .5pt solid #ddd6c9; border-radius: 2mm; padding: 2mm 2.5mm;
+  width: calc(50% - 1.1mm); display: flex; align-items: center; gap: 2mm;
+  border: .5pt solid #ddd6c9; border-radius: 1.6mm; padding: 1.2mm 2mm;
   break-inside: avoid;
 }
-.print-sheet .card img { width: 24mm; height: 17mm; object-fit: contain; flex: 0 0 auto; }
+.print-sheet .card img { width: 20mm; height: 14mm; object-fit: contain; flex: 0 0 auto; }
 .print-sheet .card .info { min-width: 0; }
-.print-sheet .card .t { font-size: 9.5pt; font-weight: 600; line-height: 1.3; }
-.print-sheet .card .s { font-size: 7.5pt; color: #8a7f74; margin-top: .8mm; }
+.print-sheet .card .t { font-size: 9pt; font-weight: 600; line-height: 1.25; }
+.print-sheet .card .s { font-size: 7pt; color: #8a7f74; margin-top: .4mm; }
 .print-sheet .card .side {
-  display: inline-block; margin-left: 1.5mm; padding: 0 1.4mm;
-  font-size: 7pt; font-weight: 400; color: #8a5b28;
+  display: inline-block; margin-left: 1.2mm; padding: 0 1.2mm;
+  font-size: 6.5pt; font-weight: 400; color: #8a5b28;
   border: .4pt solid #e0b98c; border-radius: 1mm;
 }
-.print-sheet .card .dur { margin-left: auto; white-space: nowrap; font-size: 10pt; color: #a75c39; }
-.print-sheet .note { margin-top: 6mm; padding-top: 3mm; border-top: .5pt dashed #c9c0b3; font-size: 9pt; color: #4d453d; }
-.print-sheet .foot { margin-top: 4mm; font-size: 7.5pt; color: #9a9086; }
+.print-sheet .card .dur { margin-left: auto; white-space: nowrap; font-size: 9pt; color: #a75c39; }
+.print-sheet .note { margin-top: 4mm; padding-top: 2.5mm; border-top: .5pt dashed #c9c0b3; font-size: 8.5pt; color: #4d453d; }
+.print-sheet .foot { margin-top: 3mm; font-size: 7pt; color: #9a9086; }
 
-@page { size: A4 portrait; margin: 13mm 12mm; }
+@page { size: A4 portrait; margin: 11mm 10mm; }
 
 @media print {
   body { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .print-bar { display: none !important; }
   .print-sheet { padding: 0; max-width: none; }
+}
+
+/* 屏幕上的紧凑预览：手机上别按 A4 毫米排版，改成小卡片双列 */
+@media screen {
+  /* 顶栏是 fixed 的，给打印页留出让位，避免标题被压在条子底下 */
+  body.printing { padding-top: 44px; }
+}
+
+@media screen and (max-width: 760px) {
+  body.printing { padding-top: 40px; }
+  body.printing .print-sheet {
+    padding: 8px 10px 18px;
+    max-width: none;
+    font-size: 12px;
+  }
+  .print-sheet .head { padding-bottom: 6px; margin-bottom: 8px; border-bottom-width: 2px; }
+  .print-sheet .head h1 { font-size: 15px; margin: 0 0 3px; }
+  .print-sheet .head .meta { font-size: 10px; line-height: 1.5; }
+  .print-sheet .head .meta span { margin-right: 8px; }
+  .print-sheet .phase {
+    font-size: 11px; margin: 9px 0 5px; padding-left: 6px; border-left-width: 3px;
+  }
+  .print-sheet .list { gap: 4px; }
+  .print-sheet .card {
+    width: calc(50% - 2px); gap: 5px; padding: 3px 5px;
+    border: 1px solid #e4dccd; border-radius: 5px;
+  }
+  .print-sheet .card img { width: 34px; height: 26px; }
+  .print-sheet .card .t { font-size: 10.5px; line-height: 1.2; }
+  .print-sheet .card .s { font-size: 8.5px; margin-top: 1px; }
+  .print-sheet .card .side { font-size: 8px; padding: 0 2px; margin-left: 2px; border-radius: 2px; }
+  .print-sheet .card .dur { font-size: 10px; }
+  .print-sheet .note { margin-top: 10px; padding-top: 6px; font-size: 10px; }
+  .print-sheet .foot { margin-top: 8px; font-size: 9px; }
+  .print-bar { font-size: 11.5px; padding: 6px 10px; gap: 6px; flex-wrap: wrap; }
+  .print-bar .btn { padding: 5px 9px; font-size: 11.5px; }
 }
 
 /* ---------- 微信提示条 ---------- */
